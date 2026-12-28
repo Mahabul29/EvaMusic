@@ -1,0 +1,25 @@
+name: Build EvaMusic
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o EvaMusic.zip
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Restore signing key
+        env: { KEY: "${{ secrets.KEYSTORE_B64 }}" }
+        run: echo "$KEY" | base64 -d > eva.p12
+      - run: gradle assembleRelease
+      - name: Publish release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk EvaMusic.apk
+          gh release create "v$GITHUB_RUN_NUMBER" EvaMusic.apk --title "EvaMusic 1.$GITHUB_RUN_NUMBER" --notes "New build"
