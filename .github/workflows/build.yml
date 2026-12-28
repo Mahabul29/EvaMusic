@@ -16,10 +16,22 @@ jobs:
         with: { gradle-version: "8.9" }
       - name: Restore signing key
         env: { KEY: "${{ secrets.KEYSTORE_B64 }}" }
-        run: echo "$KEY" | base64 -d > eva.p12
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > eva.p12
+          else
+            echo "::warning::KEYSTORE_B64 secret missing. Signing with a temporary test key."
+            keytool -genkeypair -keystore eva.p12 -storetype pkcs12 -storepass evamusic -keypass evamusic \
+              -alias eva -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=EvaMusic Test"
+            echo "TEMP_KEY=true" >> "$GITHUB_ENV"
+          fi
       - run: gradle assembleRelease
       - name: Publish release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cp app/build/outputs/apk/release/app-release.apk EvaMusic.apk
-          gh release create "v$GITHUB_RUN_NUMBER" EvaMusic.apk --title "EvaMusic 1.$GITHUB_RUN_NUMBER" --notes "New build"
+          if [ "$TEMP_KEY" = "true" ]; then
+            gh release create "v$GITHUB_RUN_NUMBER" EvaMusic.apk --prerelease --title "EvaMusic 1.$GITHUB_RUN_NUMBER (test)" --notes "Test build with a temporary key. Uninstall it before installing another build."
+          else
+            gh release create "v$GITHUB_RUN_NUMBER" EvaMusic.apk --title "EvaMusic 1.$GITHUB_RUN_NUMBER" --notes "New build"
+          fi
